@@ -1,13 +1,6 @@
 @echo off
 setlocal
-if exist "%ProgramFiles%\mongosh\mongosh.exe" set "PATH=%ProgramFiles%\mongosh;%PATH%"
-where mongosh.exe >nul 2>&1
-if errorlevel 1 (
-    echo MongoDB Shell was not found. Run Installation\Install_MongoDB.ps1 first.
-    pause
-    exit /b 1
-)
-mongosh.exe "mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=5000" --norc --quiet --file "%~dp0Ex03_Create_Database.js"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0Scripts\Run_Exercise.ps1" -ExerciseScript "%~dp0Ex03_Create_Database.js"
 set "result=%errorlevel%"
 if not "%result%"=="0" echo Exercise 03 failed. See the error above.
 pause

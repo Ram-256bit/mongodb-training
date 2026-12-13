@@ -6,10 +6,12 @@ Periyar University, Semester II, Practical III. See [the syllabus, PDF page 49 (
 
 Use **Windows 11 x64** on an Intel or AMD computer. The setup installs MongoDB Community Server as the `MongoDB` Windows service, MongoDB Shell (`mongosh`), and MongoDB Compass. The exercises connect to the local server on `127.0.0.1:27017`.
 
-Open **Windows PowerShell → Run as administrator**, go to the `MongoDB_Training` folder, and run:
+Double-click [`Installation\Install_MongoDB.bat`](Installation/Install_MongoDB.bat) and click **Yes** on the Windows administrator prompt. The setup window stays open so you can read the result.
+
+For manual setup, open **Windows PowerShell → Run as administrator**, go to the `MongoDB_Training` folder, and run:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Installation\Install_MongoDB.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Installation\Scripts\Install_MongoDB_Community_Server_Shell_And_Compass.ps1
 ```
 
 ### Prepare an offline or USB copy
@@ -17,10 +19,10 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Installation\Ins
 On an internet-connected computer, run this command from the package root. Download-only mode does not require administrator access and does not install anything.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Installation\Install_MongoDB.ps1 -DownloadOnly
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Installation\Scripts\Install_MongoDB_Community_Server_Shell_And_Compass.ps1 -DownloadOnly
 ```
 
-Copy the entire folder, including `Installation\Installers`, to each lab computer. Then run the normal installation command there. You can also put the following official files in `Installation\Installers` yourself. Keep their exact filenames.
+Copy the entire folder, including `Installation\Installers`, to each lab computer. Then double-click `Installation\Install_MongoDB.bat` there. You can also put the following official files in `Installation\Installers` yourself. Keep their exact filenames.
 
 | Component | Installer |
 |---|---|
@@ -28,7 +30,7 @@ Copy the entire folder, including `Installation\Installers`, to each lab compute
 | MongoDB Shell | [mongosh-2.14.4-x64.msi](https://downloads.mongodb.com/compass/mongosh-2.14.4-x64.msi) |
 | MongoDB Compass | [mongodb-compass-1.53.4-win32-x64.msi](https://downloads.mongodb.com/compass/mongodb-compass-1.53.4-win32-x64.msi) **or** [mongodb-compass-1.53.4-win32-x64.exe](https://downloads.mongodb.com/compass/mongodb-compass-1.53.4-win32-x64.exe) |
 
-Setup uses compatible installed software first, then a matching local installer. It downloads only a missing package and keeps it for reuse. A missing package needs internet access and a writable `Installers` folder. Setup stops if a local file fails its checksum. Compass defaults to the **MSI** for machine-wide installation; the **EXE** is used if it is the only Compass package provided and installs for the Windows account running setup.
+Setup uses compatible installed software first, then a matching local installer. It shows progress while downloading a missing package and keeps the verified file for reuse. A missing package needs internet access and a writable `Installers` folder. Setup stops if a local file fails its checksum. Compass defaults to the **MSI** for machine-wide installation; the **EXE** is used if it is the only Compass package provided and installs for the Windows account running setup.
 
 ## 2. Run and teach the exercises
 
@@ -41,6 +43,20 @@ mongosh.exe "mongodb://127.0.0.1:27017/" --norc --quiet --file ".\Lab_Exercises\
 Each exercise can run independently. On reruns, the programs reset their reserved sample IDs inside their own lab collections. Open Compass, connect to `mongodb://127.0.0.1:27017/`, and refresh the database list after running an exercise.
 
 For beginners, a useful teaching order is **03 → 04 → 01 → 02**.
+
+### Daily logs
+
+The installer (including `-DownloadOnly`) and the four `ExNN_Run.bat` launchers share one daily log in the package's `Logs` folder, alongside `Installation` and `Lab_Exercises`. They still show output on screen and print the saved log path when they finish.
+
+Each run includes a detailed diagnostics section with command arguments, timings, exit codes, and full PowerShell error details when available. Setup also records package checksums and verbose Windows Installer output whenever it runs an MSI.
+
+| Setting | Default |
+|---|---|
+| `MONGODB_LAB_LOG_DIR` | `MongoDB_Training\Logs`, created automatically inside the package |
+| `MONGODB_LAB_LOG_RETENTION_DAYS` | `2` (today and yesterday; accepts `1`–`365`) |
+| Log filename | `MongoDB_Lab_YYYY-MM-DD.log`; runs on the same day append to the same file |
+
+Older daily logs are deleted the next time the installer or an exercise launcher finishes. Run the package from a writable folder, or set `MONGODB_LAB_LOG_DIR` to a writable location. To change the defaults, set the values as Windows user environment variables and open a new terminal or sign back in. A direct `mongosh --file` command does not go through the logging launcher.
 
 ### 01 — Horizontal data fragmentation
 
@@ -139,10 +155,10 @@ For beginners, a useful teaching order is **03 → 04 → 01 → 02**.
 
 | Symptom | What to check |
 |---|---|
-| PowerShell blocks the script | If Windows marked the trusted script as downloaded, use its **Properties → Unblock** or run `Unblock-File .\Installation\Install_MongoDB.ps1`. On managed PCs, follow the college's execution policy. |
+| PowerShell blocks the manual command | If Windows marked the trusted script as downloaded, open `Installation\Scripts` and use the script's **Properties → Unblock**. On managed PCs, follow the college's execution policy. |
 | Setup says an installer is missing or reports a failed download | Copy the exact file into `Installation\Installers`, or retry from an internet-connected PC. |
 | Installer fails its checksum | Replace the file with the official download of the exact listed version. |
 | Launcher says `mongosh.exe` was not found | Run setup, then open a new terminal if using the manual command. |
 | `ECONNREFUSED` when running an exercise | Check that the `MongoDB` service is running in Windows **Services** and the server listens on local port `27017`. |
 | Compass shows no lab databases | Connect to the local URI, run the exercise, then refresh the list. |
-| Windows Installer returns an error code | Setup prints the location of the MSI log. If it requests a restart, restart and run setup again. |
+| Windows Installer returns an error code | Check the daily log printed at the end of setup for MSI diagnostics. If setup requests a restart, restart and run it again. |

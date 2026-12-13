@@ -1,0 +1,4 @@
+/Logs/
+/Installation/Installers/*
+!/Installation/Installers/README.txt
+/*.zip
