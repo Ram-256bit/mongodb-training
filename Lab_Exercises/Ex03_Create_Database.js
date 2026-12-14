@@ -26,13 +26,21 @@ college.students.deleteMany(sample);
 college.students.insertMany(students);
 
 print("\nSTEP 3: Display collections and sample documents");
-printjson(college.getCollectionNames());
-printjson(college.students.find(sample).sort({ _id: 1 }).toArray());
+printjson(college.getCollectionNames().sort());
+const savedStudents = college.students.find(sample).sort({ _id: 1 }).toArray();
+printjson(savedStudents);
 
 const sampleCount = college.students.countDocuments(sample);
 print(`Sample document count: ${sampleCount}`);
 print(`Total documents in students: ${college.students.countDocuments({})}`);
-if (sampleCount !== students.length) {
-  throw new Error("The sample document count did not match the number inserted.");
+const matchesSample = savedStudents.length === students.length &&
+  savedStudents.every((student, index) =>
+    student._id === students[index]._id &&
+    student.name === students[index].name &&
+    student.department === students[index].department &&
+    student.age === students[index].age
+  );
+if (sampleCount !== students.length || !matchesSample) {
+  throw new Error("The saved student documents did not match the sample data.");
 }
 print("RESULT: The students collection contains all three sample documents.");

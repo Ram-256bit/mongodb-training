@@ -1,7 +1,9 @@
 # Run in Windows PowerShell. Use -DownloadOnly to prepare an offline lab package.
 [CmdletBinding()]
 param(
-    [switch]$DownloadOnly
+    [switch]$DownloadOnly,
+    [ValidateSet('Windows10', 'Windows11')]
+    [string]$TargetOS
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,7 +12,14 @@ $installerDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'Installers'
 $labUri = 'mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=5000'
 
 # Official Windows x64 packages. Pinning the SHA-256 hashes also validates files offline.
-$serverPackages = @(
+$windows10ServerPackages = @(
+    @{
+        Name = 'mongodb-windows-x86_64-6.0.30-signed.msi'
+        Url = 'https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-6.0.30-signed.msi'
+        Hash = '979C4F031E007D190DCB02B5EC3D64096ACF3B4621F91AE2F14DD3AB0435FC0A'
+    }
+)
+$windows11ServerPackages = @(
     @{
         Name = 'mongodb-windows-x86_64-8.0.26-signed.msi'
         Url = 'https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-8.0.26-signed.msi'
@@ -24,7 +33,19 @@ $shellPackages = @(
         Hash = 'E94B6D708AEDE5A55546EF2280C62F88B8A8DA02EFCE4E3E17CD9300E3F6D4A1'
     }
 )
-$compassPackages = @(
+$windows10CompassPackages = @(
+    @{
+        Name = 'mongodb-compass-1.49.12-win32-x64.msi'
+        Url = 'https://downloads.mongodb.com/compass/mongodb-compass-1.49.12-win32-x64.msi'
+        Hash = '2A03F58827BDAB485A38B5D9F6A8EE5517D7515E7F9AAD95769DAA0FC30AB47F'
+    },
+    @{
+        Name = 'mongodb-compass-1.49.12-win32-x64.exe'
+        Url = 'https://downloads.mongodb.com/compass/mongodb-compass-1.49.12-win32-x64.exe'
+        Hash = 'BD27D378E1FDE62DF292F8F82F62CB712C0136B1ADFE668FC09F750C2E7F8BA7'
+    }
+)
+$windows11CompassPackages = @(
     @{
         Name = 'mongodb-compass-1.53.4-win32-x64.msi'
         Url = 'https://downloads.mongodb.com/compass/mongodb-compass-1.53.4-win32-x64.msi'
@@ -36,6 +57,21 @@ $compassPackages = @(
         Hash = '466E2B44DFEADCC46681B284746D8A89EA213C70AC70AD523E6A2382183FCD7F'
     }
 )
+
+function Get-WindowsTarget {
+    $os = Get-CimInstance Win32_OperatingSystem
+    $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+    $build = [int]$os.BuildNumber
+    Add-LabDiagnostic $log "OS: $($os.Caption); build: $build; CPU architecture: $($cpu.Architecture); 64-bit process: $([Environment]::Is64BitProcess)"
+    if (-not [Environment]::Is64BitProcess -or $cpu.Architecture -ne 9 -or
+        $os.ProductType -ne 1 -or ([version]$os.Version).Major -ne 10 -or $build -lt 10240) {
+        throw 'This lab installer requires Windows 10 or Windows 11 x64 and 64-bit Windows PowerShell.'
+    }
+    if ($build -ge 22000) {
+        return 'Windows11'
+    }
+    return 'Windows10'
+}
 
 function Confirm-PackageHash($Path, $Package) {
     $actualHash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
@@ -135,20 +171,27 @@ function Get-CompatibleShell {
     }
 }
 
-function Test-CompassInstalled {
+function Get-InstalledCompassVersion {
     $uninstallKeys = @(
         'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
         'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
         'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
     )
-    $compass = Get-ItemProperty -Path $uninstallKeys -ErrorAction SilentlyContinue |
+    Get-ItemProperty -Path $uninstallKeys -ErrorAction SilentlyContinue |
         Where-Object {
             $_.DisplayName -match '^MongoDB Compass(?: \d[\d.]*)?$' -and
             $_.DisplayVersion -match '^\d+\.\d+'
         } |
-        Where-Object { [version]([regex]::Match($_.DisplayVersion, '^\d+(?:\.\d+){1,3}').Value) -ge [version]'1.49' } |
+        ForEach-Object { [version]([regex]::Match($_.DisplayVersion, '^\d+(?:\.\d+){1,2}').Value) } |
+        Sort-Object -Descending |
         Select-Object -First 1
-    return $null -ne $compass
+}
+
+function Test-CompatibleCompass([version]$Version) {
+    if ($target -eq 'Windows10') {
+        return $Version -eq [version]'1.49.12'
+    }
+    return $Version -ge [version]'1.49'
 }
 
 $log = $null
@@ -156,6 +199,25 @@ $result = 1
 try {
     $log = Start-LabLog 'MongoDB Lab Setup'
     Add-LabDiagnostic $log "Setup script: $PSCommandPath; download only: $($DownloadOnly.IsPresent); installer directory: $installerDirectory"
+    if ($TargetOS -and -not $DownloadOnly) {
+        throw '-TargetOS can only be used with -DownloadOnly. Normal installation detects the current Windows version.'
+    }
+    $target = $TargetOS
+    if (-not $target) {
+        $target = Get-WindowsTarget
+    }
+    if ($target -eq 'Windows10') {
+        $serverPackages = $windows10ServerPackages
+        $compassPackages = $windows10CompassPackages
+        $serverRequirement = '6.0.30'
+        $serverVersionCheck = "reply.version === '6.0.30'"
+    } else {
+        $serverPackages = $windows11ServerPackages
+        $compassPackages = $windows11CompassPackages
+        $serverRequirement = '7.0 or later'
+        $serverVersionCheck = 'reply.versionArray[0] >= 7'
+    }
+    Write-Host "[INFO] Setup target: $target x64"
     New-Item -ItemType Directory -Path $installerDirectory -Force | Out-Null
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor
         [Net.SecurityProtocolType]::Tls12
@@ -164,24 +226,17 @@ try {
         Get-VerifiedInstaller $serverPackages | Out-Null
         Get-VerifiedInstaller $shellPackages | Out-Null
         Get-VerifiedInstaller $compassPackages | Out-Null
-        Write-Host "[OK] Offline installers are ready in '$installerDirectory'."
+        Write-Host "[OK] Offline installers for $target are ready in '$installerDirectory'."
         $result = 0
         exit $result
     }
 
-    $os = Get-CimInstance Win32_OperatingSystem
-    $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-    Add-LabDiagnostic $log "OS: $($os.Caption); build: $($os.BuildNumber); CPU architecture: $($cpu.Architecture); 64-bit process: $([Environment]::Is64BitProcess)"
-    if (-not [Environment]::Is64BitProcess -or $cpu.Architecture -ne 9 -or
-        $os.ProductType -ne 1 -or [int]$os.BuildNumber -lt 22000) {
-        throw 'This lab installer requires Windows 11 x64 and 64-bit Windows PowerShell.'
-    }
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = [Security.Principal.WindowsPrincipal]::new($identity)
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         throw 'Open Windows PowerShell using Run as administrator, then run this script again.'
     }
-    Write-Host '[OK] Windows 11 x64 and administrator access'
+    Write-Host '[OK] Administrator access'
 
     $service = Get-Service -Name MongoDB -ErrorAction SilentlyContinue
     if (-not $service) {
@@ -221,14 +276,22 @@ try {
     $env:Path = "$shellDirectory;$env:Path"
     Write-Host '[OK] MongoDB Shell is ready'
 
-    $versionQuery = "const reply = db.adminCommand({ buildInfo: 1 }); if (!reply.ok || reply.versionArray[0] < 7) quit(1); print('MongoDB Server ' + reply.version);"
+    $versionQuery = "const reply = db.adminCommand({ buildInfo: 1 }); if (!reply.ok) quit(1); print('MongoDB Server ' + reply.version); if (!($serverVersionCheck)) quit(2);"
     $probeResult = Invoke-LoggedMongoShell $log $shell @($labUri, '--norc', '--quiet', '--eval', $versionQuery)
+    if ($probeResult -eq 2) {
+        throw "$target requires MongoDB Server $serverRequirement for this lab. Setup does not replace an existing MongoDB service."
+    }
     if ($probeResult -ne 0) {
-        throw 'Could not verify MongoDB Server 7.0 or later at 127.0.0.1:27017. Check the service, port, and local access.'
+        throw 'Could not connect to MongoDB at 127.0.0.1:27017. Check the service, port, and local access.'
     }
     Write-Host '[OK] Database connection verified'
 
-    if (-not (Test-CompassInstalled)) {
+    $compassVersion = Get-InstalledCompassVersion
+    Add-LabDiagnostic $log "Detected MongoDB Compass version: $compassVersion"
+    if (-not (Test-CompatibleCompass $compassVersion)) {
+        if ($target -eq 'Windows10' -and $compassVersion -gt [version]'1.49.12') {
+            throw "Windows 10 lab setup requires MongoDB Compass 1.49.12. Version $compassVersion is already installed; setup will not downgrade it."
+        }
         $compassInstaller = Get-VerifiedInstaller $compassPackages
         if ([IO.Path]::GetExtension($compassInstaller) -eq '.exe') {
             Add-LabDiagnostic $log "Running '$compassInstaller' --silent"
@@ -240,13 +303,14 @@ try {
         } else {
             Install-Msi $compassInstaller
         }
-        if (-not (Test-CompassInstalled)) {
-            throw 'MongoDB Compass was not found after installation.'
+        $compassVersion = Get-InstalledCompassVersion
+        if (-not (Test-CompatibleCompass $compassVersion)) {
+            throw 'The required MongoDB Compass version was not found after installation.'
         }
     } else {
         Write-Host '[FOUND] Compatible MongoDB Compass'
     }
-    Write-Host '[OK] MongoDB Compass is ready'
+    Write-Host "[OK] MongoDB Compass $compassVersion is ready"
     Write-Host '[OK] Setup complete. Open Lab_Exercises and double-click an ExNN_Run.bat file.'
     $result = 0
 } catch {

@@ -4,7 +4,9 @@ Periyar University, Semester II, Practical III. See [the syllabus, PDF page 49 (
 
 ## 1. Install MongoDB on each lab computer
 
-Use **Windows 11 x64** on an Intel or AMD computer. The setup installs MongoDB Community Server as the `MongoDB` Windows service, MongoDB Shell (`mongosh`), and MongoDB Compass. The exercises connect to the local server on `127.0.0.1:27017`.
+The installer detects **Windows 10 x64** (primary target) or **Windows 11 x64** and selects the packages below. It installs MongoDB Community Server as the `MongoDB` Windows service, MongoDB Shell (`mongosh`), and MongoDB Compass. All four exercises connect to the local server at `127.0.0.1:27017`; no shared database server is required.
+
+Windows 10 uses MongoDB 6.0, which [has reached end of life](https://www.mongodb.com/legal/support-policy/lifecycles). Use this setup for the local lab exercises. To keep Compass compatible with MongoDB 6.0, leave Compass on 1.49.12 and turn off automatic updates in its settings.
 
 Double-click [`Installation\Install_MongoDB.bat`](Installation/Install_MongoDB.bat) and click **Yes** on the Windows administrator prompt. The setup window stays open so you can read the result.
 
@@ -16,21 +18,25 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Installation\Scr
 
 ### Prepare an offline or USB copy
 
-On an internet-connected computer, run this command from the package root. Download-only mode does not require administrator access and does not install anything.
+On an internet-connected computer, run this command from the package root to prepare the **Windows 10** installers. Download-only mode does not require administrator access and does not install anything.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Installation\Scripts\Install_MongoDB_Community_Server_Shell_And_Compass.ps1 -DownloadOnly
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Installation\Scripts\Install_MongoDB_Community_Server_Shell_And_Compass.ps1 -DownloadOnly -TargetOS Windows10
 ```
+
+Use `-TargetOS Windows11` for Windows 11 packages, or leave out `-TargetOS` to use the current computer's Windows version. Run once for each target to prepare one folder for both.
 
 Copy the entire folder, including `Installation\Installers`, to each lab computer. Then double-click `Installation\Install_MongoDB.bat` there. You can also put the following official files in `Installation\Installers` yourself. Keep their exact filenames.
 
-| Component | Installer |
-|---|---|
-| MongoDB Community Server | [mongodb-windows-x86_64-8.0.26-signed.msi](https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-8.0.26-signed.msi) |
-| MongoDB Shell | [mongosh-2.14.4-x64.msi](https://downloads.mongodb.com/compass/mongosh-2.14.4-x64.msi) |
-| MongoDB Compass | [mongodb-compass-1.53.4-win32-x64.msi](https://downloads.mongodb.com/compass/mongodb-compass-1.53.4-win32-x64.msi) **or** [mongodb-compass-1.53.4-win32-x64.exe](https://downloads.mongodb.com/compass/mongodb-compass-1.53.4-win32-x64.exe) |
+| Component | Windows 10 x64 | Windows 11 x64 |
+|---|---|---|
+| MongoDB Community Server | [6.0.30 MSI](https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-6.0.30-signed.msi) | [8.0.26 MSI](https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-8.0.26-signed.msi) |
+| MongoDB Shell | [2.14.4 MSI](https://downloads.mongodb.com/compass/mongosh-2.14.4-x64.msi) | [2.14.4 MSI](https://downloads.mongodb.com/compass/mongosh-2.14.4-x64.msi) |
+| MongoDB Compass | [1.49.12 MSI](https://downloads.mongodb.com/compass/mongodb-compass-1.49.12-win32-x64.msi) or [EXE](https://downloads.mongodb.com/compass/mongodb-compass-1.49.12-win32-x64.exe) | [1.53.4 MSI](https://downloads.mongodb.com/compass/mongodb-compass-1.53.4-win32-x64.msi) or [EXE](https://downloads.mongodb.com/compass/mongodb-compass-1.53.4-win32-x64.exe) |
 
 Setup uses compatible installed software first, then a matching local installer. It shows progress while downloading a missing package and keeps the verified file for reuse. A missing package needs internet access and a writable `Installers` folder. Setup stops if a local file fails its checksum. Compass defaults to the **MSI** for machine-wide installation; the **EXE** is used if it is the only Compass package provided and installs for the Windows account running setup.
+
+On Windows 10, setup expects MongoDB Server 6.0.30 and Compass 1.49.12. It reports a version mismatch rather than replacing an existing MongoDB service or downgrading a newer Compass installation.
 
 ## 2. Run and teach the exercises
 
@@ -41,6 +47,8 @@ mongosh.exe "mongodb://127.0.0.1:27017/" --norc --quiet --file ".\Lab_Exercises\
 ```
 
 Each exercise can run independently. On reruns, the programs reset their reserved sample IDs inside their own lab collections. Open Compass, connect to `mongodb://127.0.0.1:27017/`, and refresh the database list after running an exercise.
+
+Exercises 01–04 use the same scripts and expected results on MongoDB 6.0 and 8.0. The scripts use commands available in 6.0 and sort lists before displaying them where order matters.
 
 For beginners, a useful teaching order is **03 → 04 → 01 → 02**.
 
